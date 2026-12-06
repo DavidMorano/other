@@ -52,9 +52,7 @@
 
 
 EXTERNC_beg
-
-extern int	uc_kvamatch(kva_t *,cchar *,cchar **) noex ;
-
+    extern int	uc_kvamatch(kva_t *,cchar *,cchar **) noex ;
 EXTERNC_end
 
 
