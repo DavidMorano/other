@@ -87,7 +87,6 @@ using libu::sncpy ;			/* subroutine */
 using libu::snwcpy ;			/* subroutine */
 using libu::rmchr ;			/* subroutine */
 using libu::rmtrailchr ;		/* subroutine */
-using libu::strwcpy ;			/* subroutine */
 using libu::hasnotempty ;		/* subroutine */
 using std::cout ;			/* variable */
 using libu::umem ;			/* variable */
@@ -109,6 +108,7 @@ namespace {
 	int		maxpath ;
 	int		maxline ;
 	int		pagesz ;
+	int		hostnamelen ;
 	operator int () noex ;
     } ; /* end struct (vars) */
 } /* end namespace */
@@ -129,7 +129,7 @@ namespace {
 	    w = m ;
 	} ; /* end */
 	int operator () (int = 0) noex ;
-	operator int () noex {
+	operator int	() noex {
 	    return operator () (0) ;
 	} ; /* end */
     } ; /* end struct (proginfo_co) */
@@ -158,6 +158,7 @@ namespace {
 	int uname	() noex ;
 	int sysoutstr	() noex ;
 	int sysoutnum	(cchar *) noex ;
+	int syshostname	() noex ;
 	int lax		() noex ;
 	int navail	() noex ;
 	int nprocs	() noex ;
@@ -185,6 +186,7 @@ namespace {
 	X(systime,	"systime"	)	\
 	X(sysuuid,	"sysuuid"	)	\
 	X(sysid,	"sysid"		)	\
+	X(syshostname,	"syshostname"	)	\
 	X(release,	"release"	)	\
 	X(nodename,	"nodename"	)	\
 	X(version,	"version"	)	\
@@ -274,6 +276,9 @@ int main(int argc,con mainv argv,con mainv envv) {
                 case progmode_sysid:
                     rs = pi.sysoutnum("kern.hostid") ;
                     break ;
+                case progmode_syshostname:
+		    rs = pi.syshostname() ;
+		    break ;
 	        case progmode_hostid:
 		    {
 		        clong id = gethostid() ;
@@ -372,7 +377,7 @@ int proginfo::getpn(mainv names) noex {
 
 local int printnodename(cchar *valp) noex {
 	int		rs = SR_OK ;
-	if (cchar *tp ; (tp = strochr(valp,'.')) != nullptr) {
+	if (cchar *tp = strochr(valp,'.')) {
 	    strnul	s(valp,intconv(tp - valp)) ;
 	    printf("%s\n",ccp(s)) ;
 	} else {
@@ -456,11 +461,11 @@ int proginfo::sysoutstr() noex {
 		size_t	rsz = size_t(olen) ; /* <- return value also */
 		if ((rs = sysctlbyname(name,obuf,&rsz,np,0uz)) >= 0) ylikely {
 		    cint	ol = int(rsz) ;
-		    obuf[ol] = '\0' ;
+		    obuf[ol] = eos ;
 		    printf("%s\n",obuf) ;
 		} else {
 		    rs = (neg errno) ;
-		}
+		} /* end */
 		delete [] obuf ;
 	    } /* end if (new-char) */
 	} /* end if (ok) */
@@ -484,6 +489,19 @@ int proginfo::sysoutnum(cchar *name) noex {
 	} /* end if (non-null) */
 	return rs ;
 } /* end subroutine (proginfo::sysoutnum) */
+
+int proginfo::syshostname() noex {
+    	cnothrow	nt{} ;
+    	cint		hlen = var.hostnamelen ;
+    	int		rs = SR_NOMEM ;
+	if (char *hbuf = new(nt) char [hlen + 1]) {
+	    if ((rs = u_gethostname(hbuf,hlen)) >= 0) {
+		printf("%s\n",hbuf) ;
+	    } /* end if (u_gethostname) */
+	    delete [] hbuf ;
+	} /* end if (m-a-d) */
+	return rs ;
+} /* end subroutine (proginfo::syshsotname) */
 
 int proginfo::lax() noex {
 	int		rs ;
@@ -528,9 +546,9 @@ int proginfo::zoneinfo() noex {
                 cauto info = tzp->get_info(now) ;
 		rs = zoneinfos(info) ;
 	    } /* end block */
-	} catch (const std::runtime_error& ex) {
+	} catch (const std::runtime_error &ex) {
             rs = SR_IO ;
-            std::cerr << ex.what() << '\n';
+            std::cerr << ex.what() << eol ;
 	} catch (...) {
 	    rs = SR_BADFMT ;
 	} /* end if */
@@ -588,6 +606,9 @@ vars::operator int () noex {
 		maxline = rs ;
 	        if ((rs = ulibval.pagesz) >= 0) ylikely {
 		    pagesz = rs ;
+	            if ((rs = ulibval.hostnamelen) >= 0) ylikely {
+			hostnamelen = rs ;
+		    }
 	        } /* end */
 	    } /* end */
 	} /* end */
