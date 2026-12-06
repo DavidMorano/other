@@ -26,6 +26,7 @@
 #include	<findfilepath.h>
 #include	<findfile.h>
 #include	<findfilex.h>
+#include	<findnode.hh>
 
 
 #endif /* FIND_INCLUDE */
