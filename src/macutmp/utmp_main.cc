@@ -132,7 +132,6 @@ import ureserve ;			/* |isNot{xx}(3u)| */
 using std::string_view ;		/* type */
 using std::min ;			/* subroutine-template */
 using std::max ;			/* subroutine-template */
-using libu::strwcpy ;			/* subroutine (LIBU) */
 using libu::sncpy ;			/* subroutine (LIBU) */
 using libu::snprintf ;			/* subroutine (LIBU) */
 using std::cout ;			/* variable */
@@ -619,22 +618,22 @@ local int printutxval(int pm,UTMPX *up) noex {
 	case progmode_utmpid:
 	    fl = szof(up->ut_id) ;
 	    ml = min(olen,fl) ;
-	    strwcpy(obuf,up->ut_id,ml) ;
+	    strcpyw(obuf,up->ut_id,ml) ;
 	    break ;
 	case progmode_utmpname:
 	    fl = szof(up->ut_user) ;
 	    ml = min(olen,fl) ;
-	    strwcpy(obuf,up->ut_user,ml) ;
+	    strcpyw(obuf,up->ut_user,ml) ;
 	    break ;
 	case progmode_utmpline:
 	    fl = szof(up->ut_line) ;
 	    ml = min(olen,fl) ;
-	    strwcpy(obuf,up->ut_line,ml) ;
+	    strcpyw(obuf,up->ut_line,ml) ;
 	    break ;
 	case progmode_utmphost:
 	    fl = szof(up->ut_host) ;
 	    ml = min(olen,fl) ;
-	    strwcpy(obuf,up->ut_host,ml) ;
+	    strcpyw(obuf,up->ut_host,ml) ;
 	    break ;
 	case progmode_utmpsid:
 	    cout << up->ut_pid << eol ;
