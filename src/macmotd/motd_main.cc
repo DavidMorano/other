@@ -5,6 +5,7 @@
 /* small Message-Of-The-Day (MOTD) server for macOS */
 /* version %I% last-modified %G% */
 
+#define	CF_DEBUG	0		/* debugging */
 
 /* revision history:
 
@@ -42,17 +43,20 @@
 #include	<ctime>			/* CSTD */
 #include	<cstddef>		/* CSTD */
 #include	<cstdlib>		/* CSTD */
-#include	<new>			/* C++STD |nothrow(3c++)| */
-#include	<utility>		/* C++STD |unreachable(3c++)| */
+#include	<new>			/* C++STD */
+#include	<utility>		/* C++STD */
 #include	<fstream>		/* C++STD */
 #include	<clanguage.h>		/* LIBU */
 #include	<usysbase.h>		/* LIBU */
 #include	<usyscalls.h>		/* LIBU */
-#include	<sfx.h>			/* LIBUC */
-#include	<rmx.h>			/* LIBUC |rmchr(3uc)| */
 #include	<mapex.h>		/* LIBU */
 #include	<localmisc.h>		/* LIBU */
+#include	<dprint.hh>		/* LIBU |DPRINTF(3u)| */
 
+#pragma		GCC dependency		"mod/libutil.ccm"
+
+import libutil ;			/* |lenstr(3u)| + |getlenstr(3u)| */
+import ureserve ;			/* |sfx(3u)| */
 
 /* local defines */
 
@@ -61,16 +65,20 @@
 
 #define	FN_MOTD		"/etc/motd"
 
+#ifndef	CF_DEBUG
+#define	CF_DEBUG	0		/* debugging */
+#endif
+
 
 /* imported namespaces */
 
-using std::nullptr_t ;			/* type */
 using libu::uloadavgd ;			/* subroutine (libu) */
 using libu::ustrftime ;			/* subroutine (libu) */
 using libu::snprintf ;			/* subroutine (libu) */
 using libu::snloadavgd ;		/* subroutine (libu) */
 using libu::snwcpy ;			/* subroutine (libu) */
-using std::nothrow ;			/* constant */
+using libu::siochr ;			/* subroutine (libu) */
+using libu::rmrchr ;			/* subroutine (libu) */
 
 
 /* local typedefs */
@@ -88,10 +96,10 @@ namespace {
     enum proginfomems {
 	proginfomem_start,
 	proginfomem_finish,
-	proginfomem_servbegin,
+	proginfomem_servbeg,
 	proginfomem_servend,
 	proginfomem_overlast
-    } ;
+    } ; /* end enum */
     struct proginfo ;
     struct proginfo_co {
 	proginfo	*op = nullptr ;
@@ -99,17 +107,17 @@ namespace {
 	void operator () (proginfo *p,int m) noex {
 	    op = p ;
 	    w = m ;
-	} ;
+	} ; /* end */
 	int operator () (int = 0) noex ;
-	operator int () noex {
+	operator int	() noex {
 	    return operator () (0) ;
-	} ;
+	} ; /* end */
     } ; /* end struct (proginfo_co) */
     struct proginfo {
 	friend		proginfo_co ;
 	proginfo_co	start ;
 	proginfo_co	finish ;
-	proginfo_co	servbegin ;
+	proginfo_co	servbeg ;
 	proginfo_co	servend ;
 	mainv		argv ;
 	mainv		envv ;
@@ -122,31 +130,31 @@ namespace {
 	proginfo(int c,mainv a,mainv e) noex : argc(c), argv(a), envv(e) { 
 	    start	(this,proginfomem_start) ;
 	    finish	(this,proginfomem_finish) ;
-	    servbegin	(this,proginfomem_servbegin) ;
+	    servbeg	(this,proginfomem_servbeg) ;
 	    servend	(this,proginfomem_servend) ;
-	} ;
+	} ; /* end */
 	proginfo() noex : proginfo(0,nullptr,nullptr) { } ;
 	void operator () (int c,mainv a,mainv e) noex {
 	    argc = c ;
 	    argv = a ;
 	    envv = e ;
-	} ;
-	int process() noex ;
-	int process_pmbegin() noex ;
-	int process_pmend() noex ;
-	int procfile(time_t) noex ;
-	int procline(time_t) noex ;
-	int procline_node(int) noex ;
-	int procline_str(int,cchar *) noex ;
-	int procline_date(int,const tm *) noex ;
-	int procline_la(int) noex ;
-	int procline_eol(int) noex ;
+	} ; /* end */
+	int proc	() noex ;
+	int proc_pmbeg	() noex ;
+	int proc_pmend	() noex ;
+	int procfile	(time_t) noex ;
+	int procln	(time_t) noex ;
+	int procln_node	(int) noex ;
+	int procln_str	(int,cchar *) noex ;
+	int procln_date	(int,con tm *) noex ;
+	int procln_la	(int) noex ;
+	int procln_eol	(int) noex ;
     private:
-	int istart() noex ;
-	int ifinish() noex ;
-	int getpn(mainv) noex ;
-	int iservbegin() noex ;
-	int iservend() noex ;
+	int istart	() noex ;
+	int ifinish	() noex ;
+	int getpn	(mainv) noex ;
+	int iservbeg	() noex ;
+	int iservend	() noex ;
     } ; /* end struct (proginfo) */
 } /* end namespace */
 
@@ -167,24 +175,25 @@ constexpr cpcchar	prognames[] = {
 } ; /* end struct */
 
 constexpr MAPEX		mapexs[] = {
-	{ SR_NOENT,	EX_NOUSER },
-	{ SR_AGAIN,	EX_TEMPFAIL },
-	{ SR_DEADLK,	EX_TEMPFAIL },
-	{ SR_NOLCK,	EX_TEMPFAIL },
-	{ SR_TXTBSY,	EX_TEMPFAIL },
-	{ SR_ACCESS,	EX_NOPERM },
-	{ SR_REMOTE,	EX_PROTOCOL },
-	{ SR_NOSPC,	EX_TEMPFAIL },
-	{ SR_INTR,	EX_INTR },
-	{ SR_EXIT,	EX_TERM },
-	{ SR_NOMSG,	EX_OSERR },
-	{ SR_NOSYS,	EX_OSFILE },
+	{ SR_NOENT,	EX_NOUSER	},
+	{ SR_AGAIN,	EX_TEMPFAIL	},
+	{ SR_DEADLK,	EX_TEMPFAIL	},
+	{ SR_NOLCK,	EX_TEMPFAIL	},
+	{ SR_TXTBSY,	EX_TEMPFAIL	},
+	{ SR_ACCESS,	EX_NOPERM	},
+	{ SR_REMOTE,	EX_PROTOCOL	},
+	{ SR_NOSPC,	EX_TEMPFAIL	},
+	{ SR_INTR,	EX_INTR		},
+	{ SR_EXIT,	EX_TERM		},
+	{ SR_NOMSG,	EX_OSERR	},
+	{ SR_NOSYS,	EX_OSFILE	},
 	{ 0, 0 }
 } ; /* end array (mapex) */
 
-constexpr int		maxlinelen = MAXLINELEN ;
-constexpr int		nodenamelen = NODENAMELEN ;
-constexpr int		nlas = 3 ;	/* max is fixed by convention */
+constexpr int		maxlinelen	= MAXLINELEN ;
+constexpr int		nodenamelen	= NODENAMELEN ;
+constexpr int		nlas		= 3 ;	/* max fixed by convention */
+constexpr bool		f_debug		= CF_DEBUG ;
 
 
 /* exported variables */
@@ -196,11 +205,12 @@ int main(int argc,mainv argv,mainv envv) {
 	int		ex = EX_OK ;
 	int		rs ;
 	int		rs1 ;
+	DPRINTF("ent\n") ;
 	if (proginfo pi(argc,argv,envv) ; (rs = pi.start) >= 0) {
-	    if ((rs = pi.servbegin) >= 0) {
+	    if ((rs = pi.servbeg) >= 0) {
                 switch (pi.pm) {
                 case progmode_macmotd:
-                    rs = pi.process() ;
+                    rs = pi.proc() ;
                     break ;
 		default:
 		    rs = SR_BUGCHECK ;
@@ -212,9 +222,10 @@ int main(int argc,mainv argv,mainv envv) {
 	    rs1 = pi.finish ;
 	    if (rs >= 0) rs = rs1 ;
 	} /* end if (proginfo) */
-	if ((rs < 0) && (ex == EX_OK)) {
+	if ((ex == EX_OK) && (rs < 0)) {
 	    ex = mapex(mapexs,rs) ;
-	}
+	} /* end if (error) */
+	DPRINTF("ret ex=%d rs=%d\n",ex,rs) 
 	return ex ;
 } /* end subroutine (main) */
 
@@ -235,53 +246,57 @@ int proginfo::ifinish() noex {
 
 int proginfo::getpn(mainv names) noex {
 	int		rs = SR_FAULT ;
-	if (argv) {
+	DPRINTF("ent\n") ;
+	if (argv) ylikely {
 	    rs = SR_NOMSG ;
-	    if ((argc > 0) && argv[0]) {
+	    if ((argc > 0) && argv[0]) ylikely {
 		cchar	*arg0 = argv[0] ;
 	        cchar *bp ; 
 		if (int bl ; (bl = sfbasename(arg0,-1,&bp)) > 0) {
-		    if (int pl = rmchr(bp,bl,'.') ; pl > 0) {
+		    if (int pl = rmrchr(bp,bl,'.') ; pl > 0) {
 	                if ((pm = matstr(names,bp,pl)) >= 0) {
 			    pn = names[pm] ;
 		            rs = pm ;
-	                }
+	                } /* end if (matstr) */
 		    } /* end if (non-zero positive progname) */
 		} /* end if (have base-name) */
 	    } /* end if (have first argument) */
 	} /* end if (non-null) */
+	DPRINTF("ret rs=%d\n",rs) 
 	return rs ;
 } /* end method (proginfo::getpn) */
 
-int proginfo::iservbegin() noex {
+int proginfo::iservbeg() noex {
+    	cnullptr	np{} ;
+    	cnothrow	nt{} ;
 	int		rs ;
-	if ((rs = maxlinelen) >= 0) {
+	if ((rs = maxlinelen) >= 0) ylikely {
 	    cint	maxline = rs ;
 	    rs = SR_NOMEM ;
-	    if ((lbuf = new(nothrow) char[maxline + 1]) != nullptr) {
+	    if ((lbuf = new(nt) char[maxline + 1]) != np) ylikely {
 		llen = maxline ;
 		rs = SR_OK ;
-	    }
+	    } /* end if (new-char) */
 	} /* end if (maxlinelen) */
 	return rs ;
-} /* end method (proginfo::iservbegin) */
+} /* end method (proginfo::iservbeg) */
 
 int proginfo::iservend() noex {
 	int		rs = SR_OK ;
-	if (lbuf) {
+	if (lbuf) ylikely {
 	    delete [] lbuf ;
 	    lbuf = nullptr ;
 	    llen = 0 ;
-	}
+	} /* end if (delete-char) */
 	return rs ;
 } /* end method (proginfo::iservend) */
 
-int proginfo::process() noex {
+int proginfo::proc() noex {
 	custime		tistart = getustime ;
 	int		rs ;
 	int		rs1 ;
 	int		c = 0 ;
-	if ((rs = process_pmbegin()) >= 0) {
+	if ((rs = proc_pmbeg()) >= 0) {
 	    ustime	ticur = tistart ;
 	    cauto lamb = [this,tistart,&ticur] () noex {
 		int	rsl = SR_OK ;
@@ -289,14 +304,14 @@ int proginfo::process() noex {
 	    	    rsl = procfile(ticur) ;
 		}
 		return rsl ;
-	    } ;
+	    } ; /* end */
 	    while ((rs = lamb()) > 0) {
 		sleep(INTUPDATE) ;
 		ticur = getustime ;
 	    } /* end while */
-	    rs1 = process_pmend() ;
+	    rs1 = proc_pmend() ;
 	    if (rs >= 0) rs = rs1 ;
-	} /* end if (process_pm) */
+	} /* end if (proc_pm) */
 	return (rs >= 0) ? c : rs ;
 } /* end subroutine (proginfo::process) */
 
@@ -304,44 +319,48 @@ int proginfo::procfile(time_t ti) noex {
 	int		rs = SR_FAULT ;
 	int		rs1 ;
 	int		wlen = 0 ;
-	if (fn) {
+	DPRINTF("ent\n") ;
+	if (fn) ylikely {
 	    rs = SR_INVALID ;
-	    if (fn[0]) {
+	    if (fn[0]) ylikely {
 		cint	of = O_WRONLY ;
 		cmode	om = 0664 ;
-		if ((rs = u_open(fn,of,om)) >= 0) {
+		if ((rs = u_open(fn,of,om)) >= 0) ylikely {
 	    	    cint	fd = rs ;
-		    if ((rs = procline(ti)) >= 0) {
-			if ((rs = u_write(fd,lbuf,rs)) >= 0) {
-			    coff	fo = off_t(rs) ;
+		    if ((rs = procln(ti)) >= 0) ylikely {
+			if ((rs = u_write(fd,lbuf,rs)) >= 0) ylikely {
+			    coff fo = off_t(rs) ;
 			    wlen = rs ;
 			    rs = u_ftruncate(fd,fo) ;
-			}
-		    } /* end if (procline) */
+			} /* end if (u_write) */
+		    } /* end if (procln) */
 	    	    rs1 = u_close(fd) ;
 	    	    if (rs >= 0) rs = rs1 ;
 		} /* end if (file) */
 	    } /* end if (valid) */
 	} /* end if (non-null) */
+	DPRINTF("ret rs=%d wlen=%d\n",rs,wlen) ;
 	return (rs >= 0) ? wlen : rs ;
 } /* end subroutine (proginfo::procfile) */
 
-int proginfo::procline(time_t ti) noex {
+int proginfo::procln(time_t ti) noex {
 	constexpr cchar	sep[] = " - " ;
+	cnullptr	np{} ;
 	int		rs = SR_OK ;
 	int		wl = 0 ;
-	if (tm ts ; localtime_r(&ti,&ts) != nullptr) {
-	    if ((rs = procline_node(wl)) >= 0) {
+	DPRINTF("ent\n") ;
+	if (TM ts ; localtime_r(&ti,&ts) != np) ylikely {
+	    if ((rs = procln_node(wl)) >= 0) ylikely {
 	        wl += rs ;
-	        if ((rs = procline_str(wl,sep)) >= 0) {
+	        if ((rs = procln_str(wl,sep)) >= 0) ylikely {
 	            wl += rs ;
-	            if ((rs = procline_date(wl,&ts)) >= 0) {
+	            if ((rs = procln_date(wl,&ts)) >= 0) ylikely {
 	                wl += rs ;
-	                if ((rs = procline_str(wl,sep)) >= 0) {
+	                if ((rs = procln_str(wl,sep)) >= 0) ylikely {
 	                    wl += rs ;
-	                    if ((rs = procline_la(wl)) >= 0) {
+	                    if ((rs = procln_la(wl)) >= 0) ylikely {
 	                        wl += rs ;
-	                        if ((rs = procline_eol(wl)) >= 0) {
+	                        if ((rs = procln_eol(wl)) >= 0) ylikely {
 	                            wl += rs ;
 				}
 			    }
@@ -350,75 +369,81 @@ int proginfo::procline(time_t ti) noex {
 		}
 	    }
 	} /* end if (conversion ok) */
+	DPRINTF("ret rs=%d wl=%d\n",rs,wl) ;
 	return (rs >= 0) ? wl : rs ;
-} /* end subroutine (proginfo::procline) */
+} /* end subroutine (proginfo::procln) */
 
-int proginfo::procline_node(int i) noex {
-	cnullptr	np{} ;
+int proginfo::procln_node(int i) noex {
+    	cnothrow	nt{} ;
 	int		rs ;
-	if ((rs = nodenamelen) >= 0) {
+	DPRINTF("ent\n") ;
+	if ((rs = nodenamelen) >= 0) ylikely {
 	    cint	nlen = rs ;
 	    rs = SR_NOMEM ;
-	    if (char *nbuf ; (nbuf = new(nothrow) char[nlen+1]) != np) {
-	        if ((rs = u_getnodename(nbuf,nlen)) >= 0) {
-		    cint	nl = rs ;
+	    if (char *nbuf = new(nt) char[nlen + 1]) ylikely {
+	        if ((rs = u_getnodename(nbuf,nlen)) >= 0) ylikely {
 		    cint	bl = (llen - i) ;
-		    char	*bp = (lbuf + i) ;
+		    charp	bp = (lbuf + i) ;
+		    int		nl = rs ;
+		    if (int si ; (si = siochr(nbuf,nl,'.')) >= 0) {
+			nl = si ;
+		    } /* end if (siochr) */
 		    rs = snwcpy(bp,bl,nbuf,nl) ;
 	        } /* end if (u_getnodename) */
 		delete [] nbuf ;
 	    } /* end if (m-a-f) */
 	} /* end if (nodenamelen) */
+	DPRINTF("ret rs=%d\n",rs) 
 	return rs ;
-} /* end subroutine (proginfo::procline_node) */
+} /* end subroutine (proginfo::procln_node) */
 
-int proginfo::procline_str(int i,cchar *s) noex {
+int proginfo::procln_str(int i,cchar *s) noex {
 	cint		bl = (llen - i) ;
-	char		*bp = (lbuf + i) ;
+	charp		bp = (lbuf + i) ;
 	return snwcpy(bp,bl,s) ;
-} /* end subroutine (proginfo::procline_str) */
+} /* end subroutine (proginfo::procln_str) */
 
-int proginfo::procline_date(int i,const tm *tsp) noex {
+int proginfo::procln_date(int i,const tm *tsp) noex {
 	constexpr cchar	fmt[] = "%a %e %b %H:%M" ;
 	cint		bl = (llen - i) ;
-	char		*bp = (lbuf + i) ;
+	charp		bp = (lbuf + i) ;
 	return ustrftime(bp,bl,fmt,tsp) ;
-} /* end subroutine (proginfo::procline_date) */
+} /* end subroutine (proginfo::procln_date) */
 
-int proginfo::procline_la(int i) noex {
+int proginfo::procln_la(int i) noex {
 	cint		bl = (llen - i) ;
 	int		rs ;
-	char		*bp = (lbuf + i) ;
-	if (double dla[nlas] ; (rs = uloadavgd(dla,nlas)) >= 0) {
+	charp		bp = (lbuf + i) ;
+	if (double dla[nlas] ; (rs = uloadavgd(dla,nlas)) >= 0) ylikely {
 	    cint	prec = 1 ;
 	    rs = snloadavgd(bp,bl,prec,dla,nlas) ;
-	}
+	} /* end */
 	return rs ;
-} /* end subroutine (proginfo::procline_la) */
+} /* end subroutine (proginfo::procln_la) */
 
-int proginfo::procline_eol(int i) noex {
+int proginfo::procln_eol(int i) noex {
 	cint		bl = (llen - i) ;
 	int		rs = SR_OVERFLOW ;
-	char		*bp = (lbuf + i) ;
-	if (bl > 0) {
+	charp		bp = (lbuf + i) ;
+	if (bl > 0) ylikely {
 	    *bp++ = eol ;
-	    *bp = '\0' ;
+	    *bp = eos ;
 	    rs = 1 ;
-	}
+	} /* end */
 	return rs ;
-} /* end subroutine (proginfo::procline_date) */
+} /* end subroutine (proginfo::procln_eol) */
 
-int proginfo::process_pmbegin() noex {
+int proginfo::proc_pmbeg() noex {
 	int		rs = SR_OK ;
-	if ((argc > 1) && argv[1]) {
+	if ((argc > 1) && argv[1]) ylikely {
 	    fn = argv[1] ;
-	}
+	} /* end */
 	return rs ;
-} /* end subroutine (proginfo::process_pmbegin) */
+} /* end subroutine (proginfo::proc_pmbeg) */
 
-int proginfo::process_pmend() noex {
+int proginfo::proc_pmend() noex {
 	return SR_OK ;
-} /* end subroutine (proginfo::process_pmend) */
+} /* end subroutine (proginfo::proc_pmend) */
 
 int proginfo_co::operator () (int) noex {
 	int		rs = SR_BUGCHECK ;
@@ -430,8 +455,8 @@ int proginfo_co::operator () (int) noex {
 	    case proginfomem_finish:
 	        rs = op->ifinish() ;
 	        break ;
-	    case proginfomem_servbegin:
-	        rs = op->iservbegin() ;
+	    case proginfomem_servbeg:
+	        rs = op->iservbeg() ;
 	        break ;
 	    case proginfomem_servend:
 	        rs = op->iservend() ;
