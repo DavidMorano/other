@@ -105,7 +105,6 @@ using std::max ;			/* subroutine-template (C++STD) */
 using libu::snwcpy ;			/* subroutine */
 using libu::rmchr ;			/* subroutine */
 using libu::rmtrailchr ;		/* subroutine */
-using libu::strwcpy ;			/* subroutine */
 
 
 /* local typedefs */
@@ -418,7 +417,7 @@ int proginfo::iuserbegin() noex {
 		        cauto sfbn = sfbasename ;
 		        cchar	*bp{} ;
 		        if (int bl ; (bl = sfbn(vv,-1,&bp)) > 0) ylikely {
-		            strwcpy(vbuf,bp,min(vlen,bl)) ;
+		            strcpyw(vbuf,bp,min(vlen,bl)) ;
 		            if (PASSWD *pwp ; (pwp = getpwnam(vbuf)) != np) {
 			        if (pwp->pw_uid == uid) {
 			            rs = snwcpy(ubuf,ulen,pwp->pw_name) ;
