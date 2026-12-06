@@ -97,7 +97,7 @@ typedef cchar *const *mainv ;
 
 int main(int,mainv,mainv) {
 	const time_t	dt = time(nullptr) ;
-	const nullptr_t	np{} ;;
+	const nullptr_t	np{} ;
 	int		ex = EXIT_FAILURE ;
 	struct tm	*tmp ;
 	if (struct tm tmd ; (tmp = localtime_r(&dt,&tmd)) != np) {
