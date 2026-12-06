@@ -34,6 +34,7 @@
 #include	<cstdlib>		/* CSTD */
 #include	<clanguage.h>		/* LIBU */
 #include	<usysbase.h>		/* LIBU */
+#include	<usys.h>		/* LIBU */
 #include	<umatx.h>		/* LIBU */
 #include	<localmisc.h>		/* LIBU */
 #include	<libdebug.h>		/* LIBDEBUG |DEBUGPRINTF(3debug)| */
@@ -571,7 +572,7 @@ local int procfile(PI *pip,char *namespec,ulong trunclen) noex {
 	    if ((cp = strochr(namespec,'=')) != nullptr) {
 
 	        fname = tmpfname ;
-	        strwcpy(tmpfname,namespec,(cp - namespec)) ;
+	        strcpyw(tmpfname,namespec,(cp - namespec)) ;
 
 #if	CF_DEBUG
 	if (pip->debuglevel >= 3)
