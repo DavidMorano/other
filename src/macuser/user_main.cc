@@ -180,7 +180,6 @@ using libu::sncpy ;			/* subroutine */
 using libu::snwcpy ;			/* subroutine */
 using libu::rmchr ;			/* subroutine */
 using libu::rmtrailchr ;		/* subroutine */
-using libu::strwcpy ;			/* subroutine */
 using libu::hasnotempty ;		/* subroutine */
 using std::cout ;			/* variable */
 using std::cerr ;			/* variable */
@@ -570,7 +569,7 @@ int userinfo::findutmp_sid(uid_t uid) noex {
 		cchar	*unp = up->ut_user ;
 		if ((rs = xstrnlen(unp,szof(up->ut_user))) > 0) {
 	            char	ubuf[rs+1] ;
-	            strwcpy(ubuf,unp,rs) ;
+	            strcpyw(ubuf,unp,rs) ;
 	            if (PASSWD *pwp ; (pwp = getpwnam(ubuf)) != nullptr) {
 			if (pwp->pw_uid == uid) {
 	    		    len = load(pwp) ;
