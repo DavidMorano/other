@@ -183,7 +183,7 @@ constexpr cpcchar	lines[] = {
 int main(int argc,con mainv,con mainv) {
 	int	ex = 1 ;
 	if (argc > 0) {
-	    cchar	*fmt = "%3d %2X %3o %s\n" ;
+	    cchar	*fmt = "%3d %2X %03o %s\n" ;
 	    for (int i = 0 ; lines[i] ; i += 1) {
 		int	code = mkchar(lines[i][0]) ;
 	        cchar	*lp = lines[i] ;
