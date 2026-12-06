@@ -49,20 +49,18 @@
 
 
 EXTERNC_beg
-
-local inline bool hasValidMagic(cchar *sp,int sl,cchar *ms) noex  {
+    local inline bool hasValidMagic(cchar *sp,int sl,cchar *ms) noex  {
 	return hasvalidmagic(sp,sl,ms) ;
-} /* end */
-local inline bool hasEOH(cchar *sp,int sl) noex {
+    } /* end */
+    local inline bool hasEOH(cchar *sp,int sl) noex {
 	return haseoh(sp,sl) ;
-} /* end */
-local inline bool hasDotDir(cchar *sp,int sl) noex {
+    } /* end */
+    local inline bool hasDotDir(cchar *sp,int sl) noex {
 	return hasdots(sp,sl) ;
-} /* end */
-local inline bool hasINET4AddrStr(cchar *sp,int sl) noex {
+    } /* end */
+    local inline bool hasINET4AddrStr(cchar *sp,int sl) noex {
 	return hasinet4addrstr(sp,sl) ;
-} /* end */
-
+    } /* end */
 EXTERNC_end
 
 
