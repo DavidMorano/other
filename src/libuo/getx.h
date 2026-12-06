@@ -42,6 +42,7 @@
 #include	<getnprocessors.h>
 #include	<getoflags.h>
 #include	<getopendial.h>
+#include	<getostype.h>
 #include	<getpassword.h>
 #include	<getportnum.h>
 #include	<getprogexec.h>
@@ -66,6 +67,7 @@
 #include	<getuserterm.h>
 #include	<getuserterms.h>
 #include	<getxid.h>
+#include	<getzone.h>
 
 
 #endif /* GETX_INCLUDE */
