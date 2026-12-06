@@ -1,6 +1,6 @@
-# MAKEFILE (appleterm)
+# MAKEFILE (termcompose)
 
-T= appleterm
+T= termcompose
 
 ALL= $(T).x
 
@@ -37,14 +37,14 @@ INCS +=
 
 MODS +=
 
-LIBS += -lu
+LIBS += -lu -lf
 
 
 DEPS_MAIN += 
 DEPS_MAIN +=
 DEPS_MAIN += 
 
-OBJ0= appleterm_main.o
+OBJ0= termcompose_main.o
 OBJ1=
 OBJ2=
 OBJ3= 
@@ -69,7 +69,7 @@ LIBINFO= $(LIBDIRS) $(LIBS)
 # flag setting
 CPPFLAGS	?= $(DEFS) $(INCDIRS) $(MAKECPPFLAGS)
 CFLAGS		?= $(MAKECFLAGS)
-CXXFLAGS	?= $(MAKECXXFLAGS) -g
+CXXFLAGS	?= $(MAKECXXFLAGS)
 ARFLAGS		?= $(MAKEARFLAGS)
 LDFLAGS		?= $(MAKELDFLAGS)
 
@@ -159,7 +159,7 @@ obj.o:			$(OBJ)
 	$(LD) -r $(LDFLAGS) -o $@ $^
 
 
-appleterm_main.o:	appleterm_main.cc $(DEPS_MAIN)	$(INCS)
+termcompose_main.o:	termcompose_main.cc $(DEPS_MAIN)	$(INCS)
 
 # USTREAM
 ustream.o:		ustream.dir
