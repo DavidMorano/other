@@ -7,6 +7,7 @@
 
 #define	CF_DEBUG	0		/* debugging */
 #define	CF_FILELINES	1		/* use |filelines(3uc)| */
+#define	CF_SISUB	0		/* used |sisub(3u)| */
 
 /* revision history:
 
@@ -45,7 +46,6 @@
 #include	<cstddef>		/* CSTD */
 #include	<cstdlib>		/* CSTD */
 #include	<cstdarg>		/* CSTD */
-#include	<cstdio>		/* CSTD */
 #include	<new>			/* C++STD placement-new */
 #include	<bit>			/* C++STD */
 #include	<string>		/* C++STD */
@@ -64,7 +64,6 @@
 #include	<mapex.h>		/* LIBU */
 #include	<localmisc.h>		/* LIBU */
 #include	<deb.hh>		/* LIBU |DEBPRINTF| */
-#include	<dprint.hh>		/* LIBU |DPRINT| */
 #include	<filelinker.hh>		/* *local* */
 #include	<isnot.h>		/* *local* */
 
@@ -104,6 +103,7 @@ import deb ;				/* |debprintf(3uc)| */
 
 /* local defines */
 
+#define	VARDFN		"FILES_DFN"
 #define	NENTS		1000
 
 #ifndef	CF_DEBUG
@@ -130,6 +130,7 @@ using libu::cfdect ;			/* subroutine */
 using libu::rmeol ;			/* subroutine */
 using libu::rmchr ;			/* subroutine */
 using libu::sisub ;			/* subroutine */
+using libu::strnochr ;			/* subroutines */
 using libu::umem ;			/* variable */
 using std::cin ;			/* variable */
 using std::cout ;			/* variable */
@@ -296,8 +297,8 @@ namespace {
 	int argprocname	(cchar *,int = -1) noex ;
 	int argdebug	(argmgr *) noex ;
 	int preamble	() noex ;
-	int process_pmbegin() noex ;
-	int process_pmend(bool) noex ;
+	int proc_pmbeg	() noex ;
+	int proc_pmend	(bool) noex ;
 	int procdir	(custat *,cchar *,int = -1) noex ;
 	int procdirsubs	(custat *,cchar *,int = -1) noex ;
 	int procdirself	(custat *,cchar *,int = -1) noex ;
@@ -305,25 +306,25 @@ namespace {
 	int proclink	(cchar *,custat *,cchar *,int) noex ;
 	int procfile	(custat *,cchar *,int = -1) noex ;
 	int procfiler	(custat *,cchar *,int = -1) noex ;
-	int procfile_list(custat *,cchar *,int = -1) noex ;
-	int procfile_lc	(custat *,cchar *,int = -1) noex ;
-	int procfile_show(custat *,cchar *,int = -1) noex ;
-	int procfile_mods(custat *,cchar *,int = -1) noex ;
-	int procfile_tardirs(custat *,cchar *,int = -1) noex ;
+	int procfile_list(custat *,cchar *,int) noex ;
+	int procfile_lc	(custat *,cchar *,int) noex ;
+	int procfile_show(custat *,cchar *,int) noex ;
+	int procfile_mods(custat *,cchar *,int) noex ;
+	int procfile_tardirs(custat *,cchar *,int) noex ;
 	int sufadd	(cchar *,int = -1) noex ;
 	int sufhave	(cchar *,int) noex ;
 	int modeadd	(cchar *,int) noex ;
 	int modehave	(custat *) noex ;
 	int pathave	(ccharp,int) noex ;
-	int tardirbegin	() noex ;
+	int tardirbeg	() noex ;
 	int tardirend	() noex ;
 	int tardiravail	() noex ;
 	int tardiradd	(cchar *,int) noex ;
 	int modtypeout	(cchar *,int) noex ;
 	int eprintf	(cchar *,...) noex ;
-	int tardirs_begin() noex ;
+	int tardirs_beg() noex ;
 	int tardirs_end	() noex ;
-	int tardirs_albegin() noex ;
+	int tardirs_albeg() noex ;
 	int tardirs_alend() noex ;
 	int tardirs_check() noex ;
 	int argpatadd	(ccharp,int) noex ;
@@ -347,6 +348,7 @@ namespace {
 
 [[maybe_unused]]
 local int	mkpdirs(cchar *,mode_t) noex ;
+local bool	hasnotgit(ccp,int) noex ;
 
 
 /* local variables */
@@ -508,13 +510,17 @@ constexpr cpcchar	exts_code[] = {
 /* exported subroutines */
 
 int main(int argc,con mainv argv,con mainv envv) {
-    	constexpr int	dfd = (f_debug) ? FD_STDERR : -1 ;
 	strnul		spn = "files.x" ;
 	int		ex = EX_OK ;
 	int		rs ;
 	int		rs1 ;
-	debfd(dfd) ;
-	DEBPRINTF("ent\n") ;
+	if_conex (f_debug) {
+	    if (ccp cp = getenv(VARDFN)) {
+	        if ((rs = DEBOPEN(cp)) >= 0) {
+	            DEBPRINTF("ent rs=%d\n",rs) ;
+	        }
+	    } /* end if (debugging */
+	} /* end if_conex (f_debug) */
 	if (static cint rsv = var ; (rs = rsv) >= 0) ylikely {
 	    if (proginfo pi(argc,argv,envv) ; (rs = pi.start) >= 0) {
 	        {
@@ -624,7 +630,7 @@ int proginfo::getpn(con mainv names) noex {
 int proginfo::iargbeg() noex {
     	int		rs ;
 	{
-	    rs = tardirbegin() ;
+	    rs = tardirbeg() ;
 	}
 	return rs ;
 } /* end method (proginfo::iargbeg) */
@@ -847,7 +853,7 @@ int proginfo::argoptchr(argmgr *amp,cchar *sp,int sl) noex {
 		fl.verbose = true ;
 		break ;
 	    case 'y':
-		DPRINTF("younger\n") ;
+		DEBPRINTF("younger\n") ;
 		rs = argyounger(amp) ;
 		break ;
 	    default:
@@ -1003,9 +1009,9 @@ int proginfo::argextload(int pi) noex {
 int proginfo::argyounger(argmgr *amp) noex {
     	int		rs = SR_OK ;
 	if (cc *sp ; (rs = amp->argval(&sp)) >= 0) ylikely {
-	    DPRINTF("got sp=>%s<\n",sp) ;
+	    DEBPRINTF("got sp=>%s<\n",sp) ;
 	    if (int v ; (rs = cfdect(sp,rs,&v)) >= 0) ylikely {
-	        DPRINTF("got v=>%d<\n",v) ;
+	        DEBPRINTF("got v=>%d<\n",v) ;
 		if (v > 0) {
 		    tinow = time(nullptr) ;
 		    intyoung = v ;
@@ -1054,7 +1060,7 @@ int proginfo::argtardir(argmgr *amp) noex {
 
 int proginfo::argstat(cchar *fn,ustat *sbp) noex {
     	int		rs = SR_FAULT ;
-	if (fn && sbp) {
+	if (fn && sbp) ylikely {
 	    if (fl.followarg || fl.followall) {
 	        rs = u_stat(fn,sbp) ;
 	    } else {
@@ -1082,7 +1088,7 @@ int proginfo::preamble() noex {
                     } /* end if (debuglevel) */
                     fcont = true ;
                 } /* end if */
-                if (rs >= 0) {
+                if (rs >= 0) ylikely {
                     switch (pm) {
                     case progmode_filemods:
                     case progmode_depmods:
@@ -1104,18 +1110,18 @@ int proginfo::argprocer(argmgr *amp) noex {
 	int		rs1 ;
 	int		c = 0 ;
 	if ((argc > 1) && (fl.argfile || ((rs = amp->count) > 0))) {
-	    if ((rs = process_pmbegin()) > 0) {
-		if ((rs = argprocer_pos(amp)) >= 0) {
+	    if ((rs = proc_pmbeg()) > 0) {
+		if ((rs = argprocer_pos(amp)) >= 0) ylikely {
 		    c += rs ;
-		    if ((rs = argprocer_af()) >= 0) {
+		    if ((rs = argprocer_af()) >= 0) ylikely {
 		        c += rs ;
 			rs = argprocer_in() ;
 		        c += rs ;
 		    } /* end if (argprocer_af) */
 		} /* end if (argprocer_pos) */
-	        rs1 = process_pmend(rs < 0) ;
+	        rs1 = proc_pmend(rs < 0) ;
 	        if (rs >= 0) rs = rs1 ;
-	    } /* end if (process_pm) */
+	    } /* end if (proc_pm) */
 	} /* end if (have argument) */
 	return (rs >= 0) ? c : rs ;
 } /* end method (proginfo::argprocer) */
@@ -1123,7 +1129,7 @@ int proginfo::argprocer(argmgr *amp) noex {
 int proginfo::argprocer_pos(argmgr *amp) noex {
     	int		rs ;
 	int		c = 0 ;
-        if ((rs = amp->count) > 0) {
+        if ((rs = amp->count) > 0) ylikely {
             for (cauto &fn : *amp) {
                 if (fn && fn[0]) {
                     rs = argprocspec(fn) ;
@@ -1141,7 +1147,7 @@ int proginfo::argprocer_af() noex {
 	int		c = 0 ;
 	DEBPRINTF("ent\n") ;
 	if (fl.afs) {
-	    if (filerec_cur cur ; (rs = afs.curbegin(&cur)) >= 0) {
+	    if (filerec_cur cur ; (rs = afs.curbeg(&cur)) >= 0) ylikely {
 		const filerec_ent *ep ;
 		while ((rs = afs.curenum(&cur,&ep)) > 0) {
 		    if (ep) {
@@ -1170,11 +1176,11 @@ int proginfo::argprocer_in() noex {
 	return (rs >= 0) ? c : rs ;
 } /* end subroutine (proginfo::argprocer_in) */
 
-int proginfo::process_pmbegin() noex {
+int proginfo::proc_pmbeg() noex {
     	cnullptr	np{} ;
 	cnothrow	nt{} ;
 	int		rs = SR_OK ;
-	int		fcontinue = (! fexit) ;
+	int		fcontinue = (! fexit) ; /* return-value */
 	switch (pm) {
         case progmode_files:
 	    break ;
@@ -1192,13 +1198,13 @@ int proginfo::process_pmbegin() noex {
 	    break ;
         case progmode_filesyner:
         case progmode_filelinker:
-	    rs = tardirs_begin() ;
+	    rs = tardirs_beg() ;
 	    break ;
 	} /* end switch */
 	return (rs >= 0) ? fcontinue : rs ;
-} /* end subroutine (proginfo::process_pmbegin) */
+} /* end subroutine (proginfo::proc_pmbeg) */
 
-int proginfo::process_pmend(bool ferr) noex {
+int proginfo::proc_pmend(bool ferr) noex {
 	int		rs = SR_OK ;
 	switch (pm) {
         case progmode_filelines:
@@ -1219,20 +1225,19 @@ int proginfo::process_pmend(bool ferr) noex {
 	    break ;
 	} /* end switch */
 	return rs ;
-} /* end subroutine (proginfo::process_pmend) */
+} /* end subroutine (proginfo::proc_pmend) */
 
 int proginfo::argreadin() noex {
-	cnullptr	np{} ;
 	cnothrow	nt{} ;
 	int		rs ;
 	int		c = 0 ;
 	DEBPRINTF("ent\n") ;
-	if ((rs = var.maxpath) >= 0) {
+	if ((rs = var.maxpath) >= 0) ylikely {
 	    cint rlen = rs ;
 	    rs = SR_NOMEM ;
-	    if (char *rbuf ; (rbuf = new(nt) char[rlen + 1]) != np) {
-	        while ((rs = readln(&cin,rbuf,rlen)) > 0) {
-		    if (cint rl = rmeol(rbuf,rs) ; rl > 0) {
+	    if (char *rbuf = new(nt) char[rlen + 1]) ylikely {
+	        while ((rs = readln(&cin,rbuf,rlen)) > 0) ylikely {
+		    if (cint rl = rmeol(rbuf,rs) ; rl > 0) ylikely {
 		        rs = argprocspec(rbuf,rl) ;
 			c += rs ;
 		    } /* end */
@@ -1249,7 +1254,7 @@ int proginfo::argprocspec(cchar *sp,int sl) noex {
     	int		rs = SR_OK ;
 	int		c = 0 ;
         if (sp[0] == '-') {
-            if (sp[1] == '\0') {
+            if (sp[1] == eos) {
                 fl.afread = true ;
             } /* end */
         } else {
@@ -1264,7 +1269,7 @@ int proginfo::argprocname(cchar *sp,int sl) noex {
 	int		rs ;
 	int		c = 0 ;
 	DEBPRINTF("ent\n") ;
-	if (ustat sb ; (rs = argstat(fn,&sb)) >= 0) {
+	if (ustat sb ; (rs = argstat(fn,&sb)) >= 0) ylikely {
 	    switch (filetypes ft = filetype(sb.st_mode) ; ft) {
 	    case filetype_dir:
 		rs = procdir(&sb,sp,sl) ;
@@ -1293,7 +1298,7 @@ int proginfo::argprocname(cchar *sp,int sl) noex {
 int proginfo::procdir(custat *sbp,cchar *sp,int 탎l) noex {
     	int		rs = SR_OK ;
 	int		c = 0 ; /* return-value */
-	if (int sl ; (sl = getlenstr(sp,탎l)) > 0) {
+	if (int sl ; (sl = getlenstr(sp,탎l)) > 0) ylikely {
 	    if (sp[0] != '.') {
 	        if ((rs = procdirsubs(sbp,sp,sl)) >= 0) {
 		    c += rs ;
@@ -1328,7 +1333,7 @@ int proginfo::procdirsubs(custat *sbp,cchar *sp,int sl) noex {
 			    if (ustat sb ; (rs = u_lstat(fn,&sb)) >= 0) {
 				rs = procent(&sb,fn) ;
 			        c = rs ;
-			    }
+			    } /* end */
 			} /* end block */
 			if (rs < 0) break ;
 		    } /* end for */
@@ -1346,8 +1351,8 @@ int proginfo::procdirself(custat *sbp,cchar *sp,int sl) noex {
 
 int proginfo::procent(custat *sbp,cchar *sp,int 탎l) noex {
     	int		rs = SR_OK ;
-	if (int sl ; (sl = getlenstr(sp,탎l)) > 0) {
-	    if ((! S_ISDIR(sbp->st_mode)) && (sisub(sp,sl,".git") < 0)) {
+	if (int sl ; (sl = getlenstr(sp,탎l)) > 0) ylikely {
+	    if (hasnotgit(sp,sl)) {
 	        rs = procfile(sbp,sp,sl) ;
 	    } /* end if (not-dir) */
 	} /* end if (getlenstr) */
@@ -1357,18 +1362,30 @@ int proginfo::procent(custat *sbp,cchar *sp,int 탎l) noex {
 int proginfo::procfile(custat *sbp,cchar *sp,int sl) noex {
     	int		rs = SR_OK ;
 	int		c = 0 ;
-	if ((! fl.suffix) || ((rs = sufhave(sp,sl)) > 0)) {
-	    if ((! fl.modes) || (rs = modehave(sbp)) > 0) {
-	        if ((! fl.uniqfile) || ((rs = fileuniq(sbp)) > 0)) {
+	if (debuglevel > 0) {
+	    if (strnul fn(sp,sl) ; fn.fok) {
+	       rs = DEBPRINTF("file=%s\n",ccp(fn)) ;
+	    }
+	} /* end if (debuglevel) */
+	if (rs >= 0) ylikely {
+	    if ((! fl.suffix) || ((rs = sufhave(sp,sl)) > 0)) {
+		DEBPRINTF("mid1 rs=%d\n",rs) ;
+	        if ((! fl.modes) || (rs = modehave(sbp)) > 0) {
+		    DEBPRINTF("mid2 rs=%d\n",rs) ;
 		    if ((intyoung == 0) || (rs = fileyounger(sbp)) > 0) {
-			if ((! fl.patfile) || ((rs = pathave(sp,sl)) > 0)) {
-			    rs = procfiler(sbp,sp,sl) ;
-			    c = rs ;
-			} /* end if (pathave) */
+		        DEBPRINTF("mid3 rs=%d\n",rs) ;
+	                if ((! fl.uniqfile) || ((rs = fileuniq(sbp)) > 0)) {
+		            DEBPRINTF("mid4 rs=%d\n",rs) ;
+			    if ((! fl.patfile) || ((rs = pathave(sp,sl)) > 0)) {
+		                DEBPRINTF("mid5 rs=%d\n",rs) ;
+			        rs = procfiler(sbp,sp,sl) ;
+			        c = rs ;
+			    } /* end if (pathave) */
+	                } /* end if (fileuniq) */
 		    } /* end if (fileyounger) */
-	        } /* end if (fileuniq) */
-	    } /* end if (modehave) */
-	} /* end if (sufhave) */
+	        } /* end if (modehave) */
+	    } /* end if (sufhave) */
+	} /* end if (ok) */
 	return (rs >= 0) ? c : rs ;
 } /* end method (proginfo::procfile) */
 
@@ -1376,10 +1393,10 @@ int proginfo::procfiler(custat *sbp,cchar *sp,int sl) noex {
     	int		rs = SR_OK ;
 	if (debuglevel > 0) {
 	    if (strnul fn(sp,sl) ; fn.fok) {
-	       rs = printf("file=%s\n",ccp(fn)) ;
+	       rs = DEBPRINTF("file=%s\n",ccp(fn)) ;
 	    }
 	} /* end if (debuglevel) */
-	if (rs >= 0) {
+	if (rs >= 0) ylikely {
             switch (pm) {
             case progmode_files:
                 rs = procfile_list(sbp,sp,sl) ;
@@ -1401,7 +1418,7 @@ int proginfo::procfiler(custat *sbp,cchar *sp,int sl) noex {
             } /* end switch */
 	    if (rs < 0) {
 	        strnul es(sp,sl) ;
-	        printf("file=>%s<\n",ccp(es)) ;
+	        DEBPRINTF("file=>%s<\n",ccp(es)) ;
 	    } /* end if (error) */
 	} /* end if (ok) */
 	return rs ;
@@ -1444,13 +1461,13 @@ int proginfo::procfile_lc(custat *sbp,cchar *sp,int sl) noex {
 	    if (S_ISREG(sbp->st_mode)) {
 	        if (strnul fn(sp,sl) ; fn.fok) {
 		    c += 1 ;
-		    if_constexpr (f_filelines) {
+		    if_conex (f_filelines) {
 		        rs = filelines(fn) ;
 		        lines += rs ;
 		    } else {
 		        rs = findlines(lbuf,llen,fn) ;
 		        lines += rs ;
-		    } /* end if_constexpr (f_filelines) */
+		    } /* end if_conex (f_filelines) */
 		} /* end if (strnul) */
 	    } /* end if (is-reg) */
 	} /* end if (non-null) */
@@ -1474,10 +1491,10 @@ int proginfo::procfile_show(custat *sbp,cchar *sp,int sl) noex {
 int proginfo::procfile_mods(custat *sbp,cchar *sp,int sl) noex {
 	int		rs = SR_FAULT ;
 	int		c = 0 ;
-	if (f_debug && debon) {
+	if_conex (f_debug) if (debon) {
 	    strnul se(sp,sl) ;
 	    DEBPRINTF("ent sl=%d s=>%s<\n",sl,ccp(se)) ;
-	}
+	} /* end if_conex (f_debug) */
 	if (sp) ylikely {
 	    rs = SR_OK ;
 	    if (S_ISREG(sbp->st_mode)) {
@@ -1485,7 +1502,7 @@ int proginfo::procfile_mods(custat *sbp,cchar *sp,int sl) noex {
 		    rs = SR_NOMEM ;
 	            if (strnul fn(sp,sl) ; fn.fok) ylikely {
 			if ((rs = mods.procfile(fn)) >= 0) {
-			    cint	ot = fl.ot ;
+			    cint ot = fl.ot ;
 			    c += rs ;
 			    rs = mods.procout(ofp,ot) ;
 			} /* end if (mods::procfile) */
@@ -1493,9 +1510,7 @@ int proginfo::procfile_mods(custat *sbp,cchar *sp,int sl) noex {
 	        } /* end if (verbose) */
 	    } /* end if (regular file) */
 	} /* end if (non-null) */
-	if_constexpr (f_debug) {
-	    DEBPRINTF("ret rs=%d c=%d\n",rs,c) ;
-	}
+	DEBPRINTF("ret rs=%d c=%d\n",rs,c) ;
 	return (rs >= 0) ? c : rs ;
 } /* end method (proginfo::procfile_mods) */
 
@@ -1507,12 +1522,12 @@ int proginfo::procfile_tardirs(custat *sbp,cchar *sp,int sl) noex {
 	(void) sbp ;
 	(void) sp ;
 	(void) sl ;
-	if (tardir_cur cur ; (rs = dirs.curbegin(&cur)) >= 0) {
+	if (tardir_cur cur ; (rs = dirs.curbeg(&cur)) >= 0) {
 	    for (cchar *dp ; (rs = dirs.curenum(&cur,&dp)) > 0 ; ) {
-		{
+		if_conex (f_debug) if (debon) {
 		    strnul ps(dp,rs) ;
 		    DEBPRINTF("curenum rs=%d dir=%s\n",rs,ccp(ps)) ;
-		}
+		} /* end if_conex (f_debug) */
 		switch (pm) {
 		case progmode_filelinker:
 		    rs = proclink(dp,sbp,sp,sl) ;
@@ -1584,9 +1599,7 @@ int proginfo::sufhave(cchar *sp,int sl) noex {
 		f = rs ;
 	    } /* end if (sfext) */
 	} /* end if (suffix check) */
-	if_constexpr (f_debug) {
-	    DEBPRINTF("ret rs=%d f=%u\n",rs,f) ;
-	}
+	DEBPRINTF("ret rs=%d f=%u\n",rs,f) ;
 	return (rs >= 0) ? f : rs ;
 } /* end method (proginfo::sufhave) */
 
@@ -1596,16 +1609,16 @@ int proginfo::modeadd(cchar *sp,int sl) noex {
     	int		rs = SR_OK ;
 	int		c = 0 ; /* return-value */
 	cchar		*cp ;
-	if_constexpr (f_debug) {
+	if_conex (f_debug) {
 	    strnul s(sp,sl) ;
 	    DEBPRINTF("ent sl=%d s=>%s<\n",sl,ccp(s)) ;
-	}
+	} /* end if_conex (f_debug) */
 	for (int cl ; (rs >= 0) && ((cl = so(&cp)) > 0) ; ) {
 	    int	dt = -1 ;
-	    if (f_debug && debon) {
+	    if_conex (f_debug) if (debon) {
 		strnul sm(cp,cl) ;
 	        DEBPRINTF("piece cl=%d cp=>%s<\n",cl,ccp(sm)) ;
-	    }
+	    } /* end if_conex (f_debug) */
 	    switch (cint ch = mkchar(*cp) ; ch) {
 	    case 'f':
 	    case 'p':
@@ -1645,9 +1658,7 @@ int proginfo::modeadd(cchar *sp,int sl) noex {
 	        c += 1 ;
 	    } /* end if */
 	} /* end for */
-	if_constexpr (f_debug) {
-	    DEBPRINTF("ret rs=%d c=%d\n",rs,c) ;
-	}
+	DEBPRINTF("ret rs=%d c=%d\n",rs,c) ;
 	return (rs >= 0) ? c : rs ;
 } /* end method (proginfo::modeadd) */
 
@@ -1677,7 +1688,7 @@ int proginfo::pathave(cchar *sp,int sl) noex {
 } /* end method (proginfo::pathave) */
 
 /* tardir */
-int proginfo::tardirbegin() noex {
+int proginfo::tardirbeg() noex {
     	int		rs = SR_OK ;
 	if (! fl.dirs) {
 	    if ((rs = dirs.start) >= 0) {
@@ -1685,7 +1696,7 @@ int proginfo::tardirbegin() noex {
 	    } /* end */
 	} /* end if (initialization needed) */
 	return rs ;
-} /* end method (proginfo::tardirbegin) */
+} /* end method (proginfo::tardirbeg) */
 
 /* tardir */
 int proginfo::tardirend() noex {
@@ -1702,7 +1713,7 @@ int proginfo::tardirend() noex {
 int proginfo::tardiravail() noex {
     	int		rs = SR_OK ;
 	if (! fl.dirs) {
-	    rs = tardirbegin() ;
+	    rs = tardirbeg() ;
 	} /* end if */
 	return rs ;
 } /* end method (proginfo::tardiravail) */
@@ -1711,18 +1722,18 @@ int proginfo::tardiravail() noex {
 int proginfo::tardiradd(cchar *sp,int sl) noex {
     	int		rs ;
 	int		c = 0 ;
-	{
+	if_conex (f_debug) {
 	    strnul ds(sp,sl) ;
 	    DEBPRINTF("ent tardir=%s\n",ccp(ds)) ;
-	}
+	} /* end if (f_debug) */
 	if ((rs = tardiravail()) >= 0) {
 	    sif so(sp,sl,',') ;
 	    cchar *cp ;
 	    for (int cl ; (cl = so(&cp)) > 0 ; ) {
-		{
+		if_conex (f_debug) {
 		    strnul s(cp,cl) ;
 		    DEBPRINTF("dir=%s\n",ccp(s)) ;
-		}
+		} /* end if_conex (f_debug) */
     	        rs = dirs.add(cp,cl) ;
 		c += rs ;
 		if (rs < 0) break ;
@@ -1788,7 +1799,7 @@ int proginfo::eprintf(cchar *fmt,...) noex {
 	if (fmt) ylikely {
 	    rs = SR_INVALID ;
 	    if (fmt[0]) ylikely {
-	        va_begin(ap,fmt) ;
+	        va_beg(ap,fmt) ;
 	        if ((rs = var.maxline) >= 0) ylikely {
 		    cint 탅len = rs ;
 		    rs = SR_NOMEM ;
@@ -1806,22 +1817,22 @@ int proginfo::eprintf(cchar *fmt,...) noex {
 	return (rs >= 0) ? len : rs ;
 } /* end method (proginfo::eprintf) */
 
-int proginfo::tardirs_begin() noex {
+int proginfo::tardirs_beg() noex {
     	int		rs ;
-	if ((rs = tardirs_albegin()) >= 0) ylikely {
+	if ((rs = tardirs_albeg()) >= 0) ylikely {
 	    rs = tardirs_check() ;
 	    if (rs < 0) {
 		tardirs_alend() ;
 	    } /* end if (error) */
-	} /* end if (tardirs_albegin) */
+	} /* end if (tardirs_albeg) */
 	return rs ;
-} /* end method (proginfo::tardirs_begin) */
+} /* end method (proginfo::tardirs_beg) */
 
 int proginfo::tardirs_end() noex {
 	return tardirs_alend() ;
 } /* end method (proginfo::tardirs_end) */
 
-int proginfo::tardirs_albegin() noex {
+int proginfo::tardirs_albeg() noex {
     	cnullptr	np{} ;
 	cnothrow	nt{} ;
     	int		rs ;
@@ -1839,7 +1850,7 @@ int proginfo::tardirs_albegin() noex {
 	    } /* end if (new-{x}buf) */
 	} /* end if (var.maxpath) */
 	return rs ;
-} /* end method (proginfo::tardirs_albegin) */
+} /* end method (proginfo::tardirs_albeg) */
 
 int proginfo::tardirs_alend() noex {
     	int		rs = SR_OK ;
@@ -1857,8 +1868,8 @@ int proginfo::tardirs_alend() noex {
 int proginfo::tardirs_check() noex {
 	int		rs = SR_OK ;
 	int		rs1 ;
-	if_constexpr (false) {
-	    if (tardir_cur cur ; (rs = dirs.curbegin(&cur)) >= 0) {
+	if_conex (false) {
+	    if (tardir_cur cur ; (rs = dirs.curbeg(&cur)) >= 0) {
 	        for (cchar *dp ; (rs = dirs.curenum(&cur,&dp)) > 0 ; ) {
 		    rs = SR_OK ;
 		    if (rs < 0) break ;
@@ -1866,7 +1877,7 @@ int proginfo::tardirs_check() noex {
 	        rs1 = dirs.curend(&cur) ;
 	        if (rs >= 0) rs = rs1 ;
 	    } /* end if (tardir-cursor) */
-	} /* end if_constexpr (false) */
+	} /* end if_conex (false) */
 	return rs ;
 } /* end method (proginfo::tardirs_check) */
 
@@ -1945,5 +1956,21 @@ vars::operator int () noex {
 	} /* end */
     	return rs ;
 } /* end method (vars::operator) */
+
+#if	CF_SISUB
+local bool hasnotgit(ccp sp,int sl) noex {
+    	return sisub(sp,sl,".git") < 0 ;
+} /* end subroutine (hasnotgit) */
+#else
+local bool hasnotgit(ccp sp,int sl) noex {
+    bool f = true ;
+    if (ccp tp = strnochr(sp,sl,'.')) {
+	if (sl -= intconv((tp + 1) - sp) ; sl >= 3) {
+	    f = (cmpstrn((tp + 1),"git",3) != 0) ;
+	}
+    } /* end if */
+    return f ;
+} /* end subroutine (hasnotgit) */
+#endif /* CF_SISUB */
 
 
