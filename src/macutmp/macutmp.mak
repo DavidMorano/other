@@ -49,10 +49,10 @@ DEPMODS +=
 
 OBJ00= utmp_main.o utmp_support.o
 OBJ01= ucx.o ucttyname.o
-OBJ02= 
+OBJ02= uctc.o
 OBJ03=
 
-OBJ_UTMP= obj00.o obj01.o
+OBJ_UTMP= obj00.o obj01.o obj02.o
 
 
 INCDIRS=
@@ -179,5 +179,6 @@ ucx.dir:
 	makesubdir $@
 
 ucttyname.o:		ucttyname.cc	ucttyname.h
+uctc.o:			uctc.cc		uctc.h
 
 
