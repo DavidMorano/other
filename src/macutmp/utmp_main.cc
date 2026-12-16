@@ -327,8 +327,7 @@ local int getpm(int argc,mainv argv,mainv names) noex {
 		}
 		if (al > 0) {
 		    char	abuf[al+1] ;
-		    strncpy(abuf,ap,al) ;
-		    abuf[al] = '\0' ;
+		    strcpyw(abuf,ap,al) ;
 	            for (int i = 0 ; names[i] ; i += 1) {
 		        cchar	*n = names[i] ;
 		        bool	f = true ;
@@ -364,11 +363,11 @@ local int prutmp(bool fprint) noex {
 		if (fprint) {
 		    cint	sid = up->ut_pid ;
 		    cchar	*lp = up->ut_line ;
-		    strncpy(ibuf,up->ut_id,utl_id) ;
-		    strncpy(ubuf,up->ut_user,utl_user) ;
+		    strcpyn(ibuf,up->ut_id,utl_id) ;
+		    strcpyn(ubuf,up->ut_user,utl_user) ;
 		    while (*lp == ' ') lp += 1 ;
-		    strncpy(lbuf,lp,utl_line) ;
-		    strncpy(hbuf,up->ut_host,utl_host) ;
+		    strcpyn(lbuf,lp,utl_line) ;
+		    strcpyn(hbuf,up->ut_host,utl_host) ;
 		    localtime_r(&t,&ts) ;
 		    strftime(tbuf,tlen,tmt,&ts) ;
 	            printf(fmt,ibuf,ubuf,lbuf,tbuf,sid,hbuf) ;
@@ -418,9 +417,9 @@ local int consoleid_wrid(UTMPX *up,vecstr *cosp,int c) noex {
 			c += 1 ;
 		    } else {
 			rs = SR_OK ;
-	    		strncpy(up->ut_id,idbuf,lid) ;
+	    		strcpyn(up->ut_id,idbuf,lid) ;
 			f = true ;
-		    }
+		    } /* end */
 		} /* end if (snprintf) */
 	    } /* end while */
 	} /* end block */
@@ -530,11 +529,11 @@ local int findstdin(int pm) noex {
 		if (cmpstrn(tbuf,devprefix,n) == 0) {
 		    UTMPX	ut{} ;
 		    cchar	*line = (tbuf + n) ;
-		    strncpy(ut.ut_line,line,utl_line) ;
+		    strcpyn(ut.ut_line,line,utl_line) ;
 		    if (UTMPX *up = getutxliner(&ut)) {
 			f = true ;
 			rs = printutxval(pm,up) ;
-		    }
+		    } /* end */
 		} /* end if (matched) */
 	    } else if (isNotTerm(rs)) {
 		rs = SR_OK ;
@@ -553,11 +552,11 @@ local int findenv(int pm) noex {
 	    if (cchar *line = getenv(vn)) {
 	        if (line[0]) {
 	            UTMPX	ut{} ;
-	            strncpy(ut.ut_line,line,utl_line) ;
+	            strcpyn(ut.ut_line,line,utl_line) ;
 	            if (UTMPX *up = getutxliner(&ut)) {
 		        f = true ;
 		        rs = printutxval(pm,up) ;
-	            }
+	            } /* end */
 	        } /* end if (non-empty) */
 	    } /* end if (getenv) */
 	    if ((rs < 0) || f) break ;
@@ -663,16 +662,16 @@ local int sirchr(cchar *sp,int µsl,int sch) noex {
 local UTMPX *getutxliner(UTMPX *sup) noex {
 	static const uid_t	uid = getuid() ;
 	UTMPX		*up ; /* return-value */
-	PASSWD		*pwp ;
+	cnullptr	np{} ;
 	char		nbuf[utl_user+1] ;
 	setutxent() ;
-	while ((up = getutxent()) != nullptr) {
+	while ((up = getutxent()) != np) {
 	   if (isourtype(up)) {
 		cint	ll = utl_line ;
 		cchar	*lp = sup->ut_line ;
 		if (cmpstrn(up->ut_line,lp,ll) == 0) {
-		    stpncpy(nbuf,up->ut_user,utl_user) ;
-		    if ((pwp = getpwnam(nbuf)) != nullptr) {
+		    stpcpyn(nbuf,up->ut_user,utl_user) ;
+		    if (PASSWD *pwp = getpwnam(nbuf)) {
 		        if (pwp->pw_uid == uid) {
     			    break ;
 		        } /* end if (UID match w/ us) */
@@ -707,7 +706,7 @@ local int utmpwrite(UTMPX *up) noex {
 				if (utp[i].ut_pid == up->ut_pid) {
 				    if (utp[i].ut_id[0] == '/') {
 					cchar *id = up->ut_id ;
-				        strncpy((utp+i)->ut_id,id,lid) ;
+				        strcpyn((utp+i)->ut_id,id,lid) ;
 				        f = true ;
 				    }
 				}
