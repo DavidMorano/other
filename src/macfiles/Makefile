@@ -55,12 +55,12 @@ OBJ3= sif.o cmdutils.o strcpyx.o
 OBJ4= filelinker.o ucx.o ucinet.o
 OBJ5= strfilter.o strn.o strx.o
 OBJ6= char.o isx.o 
-OBJ7= deb.o
+OBJ7= path.o
 
-OBJ8= strwcpy.o
-OBJ9= inetaddrx.o
-OBJ10= path.o
-OBJ11= cmpxx.o dictx.o
+OBJ8=
+OBJ9=
+OBJ10= 
+OBJ11= 
 OBJ12=
 OBJ13=
 OBJ14=
@@ -68,9 +68,9 @@ OBJ15=
 
 OBJA= obj0.o obj1.o obj2.o obj3.o
 OBJB= obj4.o obj5.o obj6.o obj7.o
-OBJC= obj8.o obj9.o obj10.o obj11.o
+OBJC= obj8.o
 
-OBJ= obja.o objb.o objc.o
+OBJ= obja.o objb.o
 
 
 INCDIRS=
