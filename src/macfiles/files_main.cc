@@ -8,6 +8,7 @@
 #define	CF_DEBUG	0		/* debugging */
 #define	CF_FILELINES	1		/* use |filelines(3uc)| */
 #define	CF_SISUB	0		/* used |sisub(3u)| */
+#define	CF_BMS		1		/* used Boyer-Moore search */
 
 /* revision history:
 
@@ -51,6 +52,9 @@
 #include	<string>		/* C++STD */
 #include	<stringview>		/* C++STD */
 #include	<filesystem>		/* C++STD */
+#include	<algorithm>		/* C++STD |min(3c++)| + |max(3c++)| */
+#include	<functional>		/* C++STD |boyer_moore(3c++)| */
+#include	<regex>			/* C++STD */
 #include	<iostream>		/* C++STD */
 #include	<clanguage.h>		/* LIBU */
 #include	<usysbase.h>		/* LIBU */
@@ -103,6 +107,7 @@ import deb ;				/* |debprintf(3uc)| */
 
 /* local defines */
 
+#define	bmser		boyer_moore_searcher<std::string_view::iterator>
 #define	VARDFN		"FILES_DFN"
 #define	NENTS		1000
 
@@ -111,6 +116,12 @@ import deb ;				/* |debprintf(3uc)| */
 #endif
 #ifndef	CF_FILELINES
 #define	CF_FILELINES	1		/* use |filelines()| */
+#endif
+#ifndef	CF_SISUB
+#define	CF_SISUB	0		/* used |sisub(3u)| */
+#endif
+#ifndef	CF_BMS
+#define	CF_BMS		0
 #endif
 
 
@@ -122,7 +133,10 @@ using fs::recursive_directory_iterator ; /* type */
 using std::string ;			/* type */
 using std::string_view ;		/* type */
 using std::istream ;			/* type */
+using std::regex ;			/* type */
+using std::boyer_moore_searcher ;	/* type */
 using std::bit_ceil ;			/* subroutine-template */
+using std::search ;			/* subroutine */
 using libu::snvprintf ;			/* subroutine */
 using libu::cfdec ;			/* subroutine */
 using libu::cfdeci ;			/* subroutine */
@@ -139,8 +153,8 @@ using std::cerr ;			/* variable */
 
 /* local typedefs */
 
-typedef string_view			strview ;
-typedef recursive_directory_iterator	rdi ;
+typedef string_view			strview ;	/* type */
+typedef recursive_directory_iterator	rdi ;		/* type */
 
 
 /* external subroutines */
@@ -224,19 +238,20 @@ namespace {
 	strfilter	exts ;		/* file-extensions */
 	tardir		dirs ;		/* target-directories */
 	fonce		seen ;
-	filerec		afs ;		/* argument-files */
-	vecfnmat	pfs ;		/* pattern-files */
+	filerec		afs ;		/* files-argument */
+	vecfnmat	pfs ;		/* files-pattern */
 	filerec		recs ;
 	filelinker	links ;
 	modproc		mods ;
 	string		pnstr ;
+	bmser		*searcherp ;
 	mainv		argv ;
 	mainv		envv ;
-	cchar		*pname = nullptr; /* program-name (derived) */
-	char		*lbuf = nullptr ;
-	char		*pbuf = nullptr ;
-	char		*tbuf = nullptr ;
-	char		*axp = nullptr ; /* allocated-memory */
+	cchar		*pname	= nullptr ; /* program-name (derived) */
+	char		*lbuf	= nullptr ;
+	char		*pbuf	= nullptr ;
+	char		*tbuf	= nullptr ;
+	char		*axp	= nullptr ; /* allocated-memory */
 	FILE		*ofp ;		/* output-file-pointer */
 	time_t		tinow ;
 	int		argc ;
@@ -348,6 +363,7 @@ namespace {
 
 [[maybe_unused]]
 local int	mkpdirs(cchar *,mode_t) noex ;
+[[maybe_unused]]
 local bool	hasnotgit(ccp,int) noex ;
 
 
@@ -434,6 +450,7 @@ constexpr MAPEX		mapexs[] = {
 } ; /* end array (mapex) */
 
 static vars		var ;
+constexpr strview	strgit		(".git") ;
 constexpr cchar		version[]	= "0.0.1" ; /* semantic-versioning */
 constexpr int		nents		= NENTS ;
 constexpr bool		f_debug		= CF_DEBUG ;
@@ -543,6 +560,18 @@ int main(int argc,con mainv argv,con mainv envv) {
 
 /* local subroutines */
 
+local int proginfo_isearch(proginfo *pip) noex {
+    	cnothrow	nt{} ;
+    	int		rs = SR_NOMEM ;
+	cauto		sitb = strgit.begin() ;
+	cauto		site = strgit.end() ;
+	if (auto p = new(nt) bmser(sitb,site)) ylikely {
+	    pip->searcherp = p ;
+	    rs = SR_OK ;
+	}
+	return rs ;
+} /* end subroutine (proginfo_isearch) */
+
 int proginfo::istart() noex {
 	int		rs ;
 	if ((rs = exts.start) >= 0) ylikely {
@@ -551,9 +580,7 @@ int proginfo::istart() noex {
 		fl.dirs = true ;
 		if ((rs = afs.start) >= 0) ylikely {
 		    fl.afs = true ;
-		    {
-		        rs = SR_OK ;
-		    }
+		    rs = proginfo_isearch(this) ;
 		    if ((rs < 0) && fl.afs) {
 			fl.afs = false ;
 			afs.finish() ;
@@ -575,6 +602,10 @@ int proginfo::istart() noex {
 int proginfo::ifinish() noex {
     	int		rs = SR_OK ;
 	int		rs1 ;
+	if (searcherp) {
+	    delete searcherp ;
+	    searcherp = nullptr ;
+	} /* end if (searcher) */
 	if (fl.pfs) {
 	    rs1 = pfs.finish ;
 	    if (rs >= 0) rs = rs1 ;
@@ -1349,6 +1380,18 @@ int proginfo::procdirself(custat *sbp,cchar *sp,int sl) noex {
     	return procfile(sbp,sp,sl) ;
 } /* end method (proginfo::procdirself) */
 
+#if	CF_BMS
+int proginfo::procent(custat *sbp,cchar *sp,int 탎l) noex {
+    	int		rs = SR_OK ;
+	if (int sl ; (sl = getlenstr(sp,탎l)) > 0) ylikely {
+	    cauto ite = search(sp,(sp + sl),*searcherp) ;
+	    if (ite == (sp + sl)) {
+	        rs = procfile(sbp,sp,sl) ;
+	    } /* end if (not-dir) */
+	} /* end if (getlenstr) */
+	return rs ;
+} /* end method (proginfo::procent) */
+#else /* CF_BMS */
 int proginfo::procent(custat *sbp,cchar *sp,int 탎l) noex {
     	int		rs = SR_OK ;
 	if (int sl ; (sl = getlenstr(sp,탎l)) > 0) ylikely {
@@ -1358,6 +1401,7 @@ int proginfo::procent(custat *sbp,cchar *sp,int 탎l) noex {
 	} /* end if (getlenstr) */
 	return rs ;
 } /* end method (proginfo::procent) */
+#endif /* CF_BMS */
 
 int proginfo::procfile(custat *sbp,cchar *sp,int sl) noex {
     	int		rs = SR_OK ;
