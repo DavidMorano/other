@@ -143,7 +143,6 @@ using libu::cfdeci ;			/* subroutine */
 using libu::cfdect ;			/* subroutine */
 using libu::rmeol ;			/* subroutine */
 using libu::rmchr ;			/* subroutine */
-using libu::sisub ;			/* subroutine */
 using libu::strnochr ;			/* subroutines */
 using libu::umem ;			/* variable */
 using std::cin ;			/* variable */
