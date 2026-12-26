@@ -7,8 +7,8 @@
 
 #define	CF_DEBUG	0		/* debugging */
 #define	CF_FILELINES	1		/* use |filelines(3uc)| */
-#define	CF_SISUB	0		/* used |sisub(3u)| */
-#define	CF_BMS		1		/* used Boyer-Moore search */
+#define	CF_SISUB	0		/* use |sisub(3u)| */
+#define	CF_BMS		1		/* use Boyer-Moore search */
 
 /* revision history:
 
@@ -118,7 +118,7 @@ import deb ;				/* |debprintf(3uc)| */
 #define	CF_FILELINES	1		/* use |filelines()| */
 #endif
 #ifndef	CF_SISUB
-#define	CF_SISUB	0		/* used |sisub(3u)| */
+#define	CF_SISUB	0		/* use |sisub(3u)| */
 #endif
 #ifndef	CF_BMS
 #define	CF_BMS		0
@@ -567,7 +567,7 @@ local int proginfo_isearch(proginfo *pip) noex {
 	if (auto p = new(nt) bmser(sitb,site)) ylikely {
 	    pip->searcherp = p ;
 	    rs = SR_OK ;
-	}
+	} /* end if (new-bmser) */
 	return rs ;
 } /* end subroutine (proginfo_isearch) */
 
@@ -604,7 +604,7 @@ int proginfo::ifinish() noex {
 	if (searcherp) {
 	    delete searcherp ;
 	    searcherp = nullptr ;
-	} /* end if (searcher) */
+	} /* end if (delete-searcherp) */
 	if (fl.pfs) {
 	    rs1 = pfs.finish ;
 	    if (rs >= 0) rs = rs1 ;
